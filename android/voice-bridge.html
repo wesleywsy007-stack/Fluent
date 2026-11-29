@@ -1,0 +1,10 @@
+<script>
+if(window.FluentNative){
+let seq=0,voices=new Map(),recs=new Map();
+window.fluentVoiceDone=(id,ok)=>{const u=voices.get(id);if(!u)return;voices.delete(id);(ok?u.onend:u.onerror)?.()};
+window.fluentRecognitionDone=(id,said)=>{const r=recs.get(id);if(!r)return;recs.delete(id);if(said===null)r.onerror?.();else r.onresult?.({results:[[{transcript:said}]]});r.onend?.()};
+Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:class{constructor(text){this.text=text;this.lang='en-US';this.rate=1;}}});
+Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[],speak(u){const id=String(++seq);voices.set(id,u);FluentNative.speak(id,u.text,u.lang,u.rate)},cancel(){FluentNative.cancel();for(const [id,u] of voices){voices.delete(id);u.onerror?.()}}}});
+Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class{start(){this.id=String(++seq);recs.set(this.id,this);FluentNative.listen(this.id,this.lang||'en-US')}abort(){recs.delete(this.id);this.onend?.()}}});
+}
+</script>
