@@ -1,0 +1,56 @@
+name: Compilar Fluent APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'index.html'
+      - '.github/workflows/android.yml'
+permissions:
+  contents: write
+concurrency:
+  group: fluent-android
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Prepare local app assets
+        run: |
+          mkdir -p android/app/src/main/assets
+          python3 - <<'PY'
+          from pathlib import Path
+          html = Path('index.html').read_text()
+          shim = Path('android/voice-bridge.html').read_text()
+          assert '<head>' in html
+          html = html.replace('<head>', '<head>'+shim, 1)
+          html = html.replace('<link rel="manifest" href="manifest.json">','')
+          html = html.replace("if('serviceWorker'in navigator&&location.protocol==='https:')", "if(!window.FluentNative&&'serviceWorker'in navigator&&location.protocol==='https:')")
+          Path('android/app/src/main/assets/index.html').write_text(html)
+          PY
+      - name: Build APK
+        run: gradle -p android assembleDebug --no-daemon
+      - name: Prepare download
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Fluent.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fluent-APK
+          path: Fluent.apk
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-v0.1 >/dev/null 2>&1 || gh release create android-v0.1 --title "Fluent Android v0.1" --notes "APK de teste para Android, assinado com chave de depuracao."
+          gh release upload android-v0.1 Fluent.apk --clobber
